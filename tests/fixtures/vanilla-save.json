@@ -1,0 +1,23 @@
+{
+  "mods": [
+    {
+      "id": "shapez",
+      "version": "1.5.0"
+    }
+  ],
+  "entities": [
+    {
+      "type": "miner-deep"
+    },
+    {
+      "type": "future-industries-building"
+    }
+  ],
+  "hubGoals": {
+    "upgradeLevels": {
+      "invalid-number": 0,
+      "invalid-type": "not-a-number",
+      "valid": 2
+    }
+  }
+}

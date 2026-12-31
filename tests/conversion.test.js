@@ -1,0 +1,223 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const sourcePath = path.join(__dirname, "..", "shapez2industries.js");
+const fixturePath = path.join(__dirname, "fixtures", "vanilla-save.json");
+const source = `${fs.readFileSync(sourcePath, "utf8")}\nglobalThis.ModUnderTest = Mod;`;
+const fixture = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
+
+function createMod() {
+    const context = {
+        shapez: { Mod: class {} },
+        console: { log() {}, warn() {}, error() {} },
+        window: { addEventListener() {}, removeEventListener() {} },
+        document: { getElementById() { return null; } },
+    };
+    vm.runInNewContext(source, context, { filename: sourcePath });
+
+    const mod = new context.ModUnderTest();
+    mod.detectIndustriesModInfo = () => ({
+        id: "shapez-industries",
+        version: "1.1.6",
+        enabled: true,
+    });
+    mod.findIndustriesSourceText = () => null;
+    mod.inspectRuntimeRegistries = () => ({
+        knownBuildingIds: new Set(["miner-deep"]),
+        upgradeKeys: [],
+    });
+    return mod;
+}
+
+function cloneFixture() {
+    return JSON.parse(JSON.stringify(fixture));
+}
+
+test("conversion repairs invalid upgrades and reports unknown entities without removing them", () => {
+    const mod = createMod();
+    const data = cloneFixture();
+    const root = { hubGoals: data.hubGoals };
+
+    const report = mod.convertSaveData(root, data);
+
+    assert.equal(data.mods.some((entry) => entry.id === "shapez-industries"), true);
+    assert.deepEqual(Array.from(report.correctedUpgradeKeys).sort(), ["invalid-number", "invalid-type"]);
+    assert.deepEqual(Array.from(report.unknownEntityTypes), ["future-industries-building"]);
+    assert.equal(data.entities.length, 2);
+    assert.equal(root.hubGoals.upgradeLevels.valid, 2);
+});
+
+test("backup is a separate persisted copy of the original save data", async () => {
+    const mod = createMod();
+    const originalData = cloneFixture();
+    const saveMetadata = { name: "Vanilla Factory" };
+    const writes = [];
+    const backup = {
+        internalId: "backup-id",
+        metaDataRef: {},
+        async writeSavegameAndMetadata() {
+            writes.push(this.currentData);
+        },
+    };
+    mod.app = {
+        savegameMgr: {
+            getSavegamesMetaData: () => [saveMetadata],
+            createNewSavegame: () => backup,
+        },
+    };
+    const currentSave = {
+        internalId: "original-id",
+        currentData: originalData,
+        metaDataRef: saveMetadata,
+        async writeSavegameAndMetadata() {},
+    };
+
+    const result = await mod.createBackupSavegame(currentSave);
+    originalData.entities[0].type = "changed-after-backup";
+
+    assert.equal(result.name, "Vanilla Factory (pre-conversion backup)");
+    assert.equal(result.internalId, "backup-id");
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].entities[0].type, "miner-deep");
+    assert.equal(backup.metaDataRef.name, result.name);
+});
+
+test("conversion refuses to create a backup when the save list is full", async () => {
+    const mod = createMod();
+    let createCalled = false;
+    mod.app = {
+        savegameMgr: {
+            getSavegamesMetaData: () => Array(30).fill({}),
+            createNewSavegame() {
+                createCalled = true;
+            },
+        },
+    };
+
+    await assert.rejects(
+        mod.createBackupSavegame({ currentData: cloneFixture() }),
+        /delete or export a save/
+    );
+    assert.equal(createCalled, false);
+});
+
+test("failed backup writes are cleaned up and prevent loading", async () => {
+    const mod = createMod();
+    const events = [];
+    const savegame = {
+        internalId: "original-id",
+        currentData: cloneFixture(),
+        metaDataRef: { name: "Vanilla Factory" },
+        async readAsync() {},
+    };
+    const backup = {
+        internalId: "backup-id",
+        metaDataRef: {},
+        async writeSavegameAndMetadata() {
+            throw new Error("storage full");
+        },
+    };
+    mod.app = {
+        savegameMgr: {
+            getSavegameById: () => savegame,
+            getSavegamesMetaData: () => [savegame.metaDataRef],
+            createNewSavegame: () => backup,
+            async deleteSavegame(metadata) {
+                assert.equal(metadata, backup.metaDataRef);
+                events.push("cleanup");
+            },
+        },
+    };
+
+    await assert.rejects(mod.prepareSaveForConversion("original-id"), /Could not write the safety backup/);
+    assert.deepEqual(events, ["cleanup"]);
+});
+
+test("selected save is read and backed up before it is returned for loading", async () => {
+    const mod = createMod();
+    const events = [];
+    const savegame = {
+        internalId: "original-id",
+        currentData: null,
+        metaDataRef: { name: "Vanilla Factory" },
+        async readAsync() {
+            events.push("read");
+            this.currentData = cloneFixture();
+        },
+        async writeSavegameAndMetadata() {},
+    };
+    const backup = {
+        internalId: "backup-id",
+        metaDataRef: {},
+        async writeSavegameAndMetadata() {
+            events.push("backup");
+        },
+    };
+    mod.app = {
+        savegameMgr: {
+            getSavegameById: () => savegame,
+            getSavegamesMetaData: () => [savegame.metaDataRef],
+            createNewSavegame: () => backup,
+        },
+    };
+
+    const prepared = await mod.prepareSaveForConversion("original-id");
+
+    assert.deepEqual(events, ["read", "backup"]);
+    assert.equal(prepared.savegame, savegame);
+    assert.equal(prepared.backup.name, "Vanilla Factory (pre-conversion backup)");
+});
+
+test("successful conversion backs up first, persists through shapez, and reports a summary", async () => {
+    const mod = createMod();
+    const originalData = cloneFixture();
+    const events = [];
+    const backup = {
+        internalId: "backup-id",
+        metaDataRef: {},
+        async writeSavegameAndMetadata() {
+            events.push("backup");
+        },
+    };
+    const currentSave = {
+        internalId: "original-id",
+        currentData: cloneFixture(),
+        metaDataRef: { name: "Vanilla Factory" },
+        updateData() {
+            events.push("update");
+        },
+        async writeSavegameAndMetadata() {
+            events.push("persist");
+        },
+    };
+    mod.app = {
+        savegameMgr: {
+            getSavegamesMetaData: () => [currentSave.metaDataRef],
+        },
+    };
+    mod.pendingConvertSaveId = currentSave.internalId;
+    mod.pendingConvertSave = currentSave;
+    mod.pendingConvertBackup = {
+        name: "Vanilla Factory (pre-conversion backup)",
+        internalId: "backup-id",
+    };
+    events.push("backup");
+    mod.openConversionSummary = (_save, backupInfo, report) => {
+        events.push("summary");
+        assert.equal(backupInfo.name, "Vanilla Factory (pre-conversion backup)");
+        assert.equal(report.unknownEntityTypes.length, 1);
+    };
+    mod.openErrorModal = (_title, message) => {
+        throw new Error(`Unexpected conversion error: ${message}`);
+    };
+
+    await mod.onGameDeserialized(
+        { hubGoals: originalData.hubGoals },
+        originalData
+    );
+
+    assert.deepEqual(events, ["backup", "update", "persist", "summary"]);
+});

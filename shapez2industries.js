@@ -3,7 +3,7 @@
 // @id           shapez2industries 
 // @version      0.1.0
 // @author       Neon
-// @description  Press Ctrl+M in shapez to pick a save and convert it for shapez Industries on load.
+// @description  Press Ctrl+M to back up and convert a vanilla save for shapez Industries.
 // ==/UserScript==
 
 const METADATA = {
@@ -12,14 +12,16 @@ const METADATA = {
     name: "Shapez2Industries",
     version: "0.1.0",
     id: "shapez2industries",
-    description: "Press Ctrl+M in shapez to pick a save and convert it for shapez Industries on load.",
+    description: "Press Ctrl+M to back up and convert a vanilla save for shapez Industries.",
     minimumGameVersion: ">=1.5.0",
-    doesNotAffectSavegame: true,
+    doesNotAffectSavegame: false,
 };
 
 const CONVERSION_OPTIONS = {
     strictEntityFilter: false, // Set true only if you want unknown entity types removed
 };
+
+const MAX_SAVEGAMES = 30;
 
 const KNOWN_INDUSTRIES_BUILDINGS = [
     "miner-deep",
@@ -39,6 +41,8 @@ const KNOWN_INDUSTRIES_BUILDINGS = [
 class Mod extends shapez.Mod {
     init() {
         this.pendingConvertSaveId = null;
+        this.pendingConvertSave = null;
+        this.pendingConvertBackup = null;
         this._activeEscapeHandler = null;
 
         this.signals.gameDeserialized.add(this.onGameDeserialized, this);
@@ -199,8 +203,7 @@ class Mod extends shapez.Mod {
     }
 
     onGameDeserialized(root, data) {
-        const savegameMgr = this.app && this.app.savegameMgr;
-        const currentSave = savegameMgr && savegameMgr.getCurrentSavegame();
+        const currentSave = this.pendingConvertSave;
         if (!currentSave) return;
 
         const saveId = currentSave.internalId;
@@ -209,9 +212,11 @@ class Mod extends shapez.Mod {
         }
 
         this.pendingConvertSaveId = null;
+        this.pendingConvertSave = null;
 
         const industriesInfo = this.detectIndustriesModInfo();
         if (!industriesInfo.enabled) {
+            this.pendingConvertBackup = null;
             this.openErrorModal(
                 "Conversion Cancelled",
                 "shapez Industries is not enabled, so the save was not converted."
@@ -222,24 +227,129 @@ class Mod extends shapez.Mod {
         console.log("[shapez2industries] Converting save on load:", saveId);
 
         try {
-            this.convertSaveData(root, data);
-            if (typeof currentSave.saveData === "function") {
-                currentSave.saveData();
-                console.log("[shapez2industries] Conversion finished and save persisted.");
+            const backup = this.pendingConvertBackup;
+            this.pendingConvertBackup = null;
+            if (!backup) {
+                throw new Error("The safety backup was not available, so the save was not converted.");
             }
+
+            const report = this.convertSaveData(root, data);
+
+            if (
+                typeof currentSave.updateData !== "function" ||
+                typeof currentSave.writeSavegameAndMetadata !== "function"
+            ) {
+                throw new Error("This shapez version does not expose the save APIs needed to persist the conversion.");
+            }
+
+            if (currentSave.updateData(root) === false) {
+                throw new Error("shapez could not serialize the converted save.");
+            }
+
+            currentSave
+                .writeSavegameAndMetadata()
+                .then(() => {
+                    console.log("[shapez2industries] Conversion finished and save persisted.");
+                    this.openConversionSummary(currentSave, backup, report);
+                })
+                .catch((err) => {
+                    this.handleConversionError(err);
+                });
         } catch (err) {
-            console.error("[shapez2industries] Conversion failed:", err);
-            this.openErrorModal(
-                "Conversion Error",
-                `An error occurred while converting the save: ${err && err.message ? err.message : err}`
+            this.handleConversionError(err);
+        }
+    }
+
+    handleConversionError(err) {
+        console.error("[shapez2industries] Conversion failed:", err);
+        this.openErrorModal(
+            "Conversion Error",
+            `An error occurred while converting the save: ${err && err.message ? err.message : err}`
+        );
+    }
+
+    async prepareSaveForConversion(saveId) {
+        const savegameMgr = this.app && this.app.savegameMgr;
+        const savegame = savegameMgr && savegameMgr.getSavegameById(saveId);
+        if (!savegame || typeof savegame.readAsync !== "function") {
+            throw new Error("shapez could not open the selected save for backup.");
+        }
+
+        await savegame.readAsync();
+        const backup = await this.createBackupSavegame(savegame);
+        return { savegame, backup };
+    }
+
+    async createBackupSavegame(currentSave) {
+        const savegameMgr = this.app && this.app.savegameMgr;
+        const savegames = savegameMgr && savegameMgr.getSavegamesMetaData();
+
+        if (!Array.isArray(savegames)) {
+            throw new Error("Could not read the save list, so a safety backup could not be created.");
+        }
+        if (savegames.length >= MAX_SAVEGAMES) {
+            throw new Error(
+                "There is no room for a safety backup. shapez allows up to 30 saves; delete or export a save, then try again."
             );
         }
+        if (
+            !currentSave.currentData ||
+            typeof currentSave.currentData !== "object" ||
+            !savegameMgr ||
+            typeof savegameMgr.createNewSavegame !== "function"
+        ) {
+            throw new Error("The current save data is unavailable, so a safety backup could not be created.");
+        }
+        if (!currentSave.metaDataRef) {
+            throw new Error("shapez did not provide the save metadata needed to name a safety backup.");
+        }
+
+        const backupData = JSON.parse(JSON.stringify(currentSave.currentData));
+        const backup = savegameMgr.createNewSavegame();
+        if (
+            !backup ||
+            !backup.metaDataRef ||
+            typeof backup.writeSavegameAndMetadata !== "function"
+        ) {
+            throw new Error("shapez did not provide the save APIs needed to create a safety backup.");
+        }
+
+        const originalName =
+            (currentSave.metaDataRef && currentSave.metaDataRef.name) || `Save ${currentSave.internalId}`;
+        const backupName = `${originalName} (pre-conversion backup)`;
+        backup.metaDataRef.name = backupName;
+        backup.currentData = backupData;
+        try {
+            await backup.writeSavegameAndMetadata();
+        } catch (writeError) {
+            if (typeof savegameMgr.deleteSavegame === "function") {
+                try {
+                    await savegameMgr.deleteSavegame(backup.metaDataRef);
+                } catch (cleanupError) {
+                    throw new Error(
+                        `Could not write the safety backup (${writeError && writeError.message ? writeError.message : writeError}) and could not remove the incomplete backup (${cleanupError && cleanupError.message ? cleanupError.message : cleanupError}).`
+                    );
+                }
+            }
+            throw new Error(
+                `Could not write the safety backup: ${writeError && writeError.message ? writeError.message : writeError}`
+            );
+        }
+
+        console.log("[shapez2industries] Safety backup created:", backupName);
+        return { name: backupName, internalId: backup.internalId };
     }
 
     convertSaveData(root, data, parsedFromSource = null) {
         const detected = this.detectIndustriesModInfo();
         const targetId = (parsedFromSource && parsedFromSource.id) || detected.id;
         const targetVersion = (parsedFromSource && parsedFromSource.version) || detected.version;
+        const report = {
+            targetId,
+            targetVersion,
+            unknownEntityTypes: [],
+            correctedUpgradeKeys: [],
+        };
 
         if (data && Array.isArray(data.mods)) {
             const existing = data.mods.find((m) => m && m.id === targetId);
@@ -267,8 +377,9 @@ class Mod extends shapez.Mod {
         if (root && root.hubGoals && root.hubGoals.upgradeLevels) {
             for (const key of Object.keys(root.hubGoals.upgradeLevels)) {
                 const val = root.hubGoals.upgradeLevels[key];
-                if (typeof val === "number" && (!Number.isFinite(val) || val < 1)) {
+                if (typeof val !== "number" || !Number.isFinite(val) || val < 1) {
                     root.hubGoals.upgradeLevels[key] = 1;
+                    report.correctedUpgradeKeys.push(key);
                 }
             }
         }
@@ -283,6 +394,7 @@ class Mod extends shapez.Mod {
 
             if (unknownTypes.size > 0) {
                 console.warn("[shapez2industries] Unrecognized entity types:", Array.from(unknownTypes));
+                report.unknownEntityTypes = Array.from(unknownTypes);
             }
 
             if (CONVERSION_OPTIONS.strictEntityFilter) {
@@ -294,6 +406,108 @@ class Mod extends shapez.Mod {
                 console.log(`[shapez-industries-converter] Filtered entities: ${beforeCount} -> ${data.entities.length}`);
             }
         }
+
+        return report;
+    }
+
+    openConversionSummary(currentSave, backup, report) {
+        if (document.getElementById("shapez2industries-modal")) return;
+
+        const overlay = document.createElement("div");
+        overlay.id = "shapez2industries-modal";
+        Object.assign(overlay.style, {
+            position: "fixed",
+            inset: "0",
+            backgroundColor: "rgba(0, 0, 0, 0.72)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: "99999",
+            fontFamily: "'Barlow', sans-serif",
+        });
+
+        const card = document.createElement("div");
+        Object.assign(card.style, {
+            backgroundColor: "#22262e",
+            color: "#ffffff",
+            border: "2px solid #38a169",
+            borderRadius: "8px",
+            padding: "20px",
+            width: "420px",
+            maxWidth: "calc(100vw - 32px)",
+            maxHeight: "80vh",
+            overflowY: "auto",
+            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.65)",
+        });
+
+        const title = document.createElement("h2");
+        title.textContent = "Conversion complete";
+        Object.assign(title.style, {
+            margin: "0 0 10px 0",
+            fontSize: "18px",
+            fontWeight: "600",
+            color: "#9ae6b4",
+        });
+        card.appendChild(title);
+
+        const lines = [
+            `Save: ${(currentSave.metaDataRef && currentSave.metaDataRef.name) || currentSave.internalId}`,
+            `Safety backup: ${backup.name}`,
+            `Industries mod: ${report.targetId} (${report.targetVersion})`,
+            `Upgrade values repaired: ${report.correctedUpgradeKeys.length}`,
+            `Unrecognized entity types: ${report.unknownEntityTypes.length}`,
+        ];
+        if (report.unknownEntityTypes.length > 0) {
+            lines.push(`Unrecognized: ${report.unknownEntityTypes.join(", ")}`);
+        }
+
+        const body = document.createElement("p");
+        body.textContent = lines.join("\n");
+        Object.assign(body.style, {
+            margin: "0 0 16px 0",
+            fontSize: "14px",
+            lineHeight: "1.6",
+            whiteSpace: "pre-line",
+            overflowWrap: "anywhere",
+            color: "#e2e8f0",
+        });
+        card.appendChild(body);
+
+        const closeModal = () => {
+            overlay.remove();
+            if (this._activeEscapeHandler) {
+                window.removeEventListener("keydown", this._activeEscapeHandler);
+                this._activeEscapeHandler = null;
+            }
+        };
+
+        this._activeEscapeHandler = (event) => {
+            if (event.key === "Escape") closeModal();
+        };
+        window.addEventListener("keydown", this._activeEscapeHandler);
+
+        overlay.addEventListener("click", (event) => {
+            if (event.target === overlay) closeModal();
+        });
+
+        const okBtn = document.createElement("button");
+        okBtn.textContent = "OK";
+        Object.assign(okBtn.style, {
+            width: "100%",
+            padding: "9px 12px",
+            backgroundColor: "#276749",
+            color: "#ffffff",
+            border: "1px solid #38a169",
+            borderRadius: "4px",
+            cursor: "pointer",
+            fontSize: "14px",
+            fontWeight: "600",
+        });
+        okBtn.addEventListener("click", closeModal);
+        card.appendChild(okBtn);
+
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
     }
 
     openErrorModal(headingText, messageText) {
@@ -428,13 +642,14 @@ class Mod extends shapez.Mod {
             }
         };
 
+        let preparingSave = false;
         this._activeEscapeHandler = (e) => {
-            if (e.key === "Escape") closeModal();
+            if (e.key === "Escape" && !preparingSave) closeModal();
         };
         window.addEventListener("keydown", this._activeEscapeHandler);
 
         overlay.addEventListener("click", (e) => {
-            if (e.target === overlay) closeModal();
+            if (e.target === overlay && !preparingSave) closeModal();
         });
 
         if (savegames.length === 0) {
@@ -467,15 +682,47 @@ class Mod extends shapez.Mod {
                     btn.style.backgroundColor = "#2f3542";
                 });
 
-                btn.addEventListener("click", () => {
-                    this.pendingConvertSaveId = save.internalId;
-                    closeModal();
-
-                    const savegame = this.app.savegameMgr.getSavegameById(save.internalId);
-                    if (savegame) {
-                        this.app.stateMgr.moveToState("InGameState", { savegame });
-                    } else {
+                btn.addEventListener("click", async () => {
+                    if (preparingSave) return;
+                    preparingSave = true;
+                    for (const pickerButton of card.querySelectorAll("button")) {
+                        pickerButton.disabled = true;
+                    }
+                    btn.disabled = true;
+                    btn.textContent = "Preparing save backup...";
+                    let prepared;
+                    try {
+                        prepared = await this.prepareSaveForConversion(save.internalId);
+                    } catch (err) {
                         this.pendingConvertSaveId = null;
+                        this.pendingConvertSave = null;
+                        this.pendingConvertBackup = null;
+                        closeModal();
+                        this.openErrorModal(
+                            "Backup Error",
+                            `The save was not loaded because a safety backup could not be created: ${
+                                err && err.message ? err.message : err
+                            }`
+                        );
+                        return;
+                    }
+
+                    this.pendingConvertSaveId = save.internalId;
+                    this.pendingConvertSave = prepared.savegame;
+                    this.pendingConvertBackup = prepared.backup;
+                    closeModal();
+                    try {
+                        this.app.stateMgr.moveToState("InGameState", { savegame: prepared.savegame });
+                    } catch (err) {
+                        this.pendingConvertSaveId = null;
+                        this.pendingConvertSave = null;
+                        this.pendingConvertBackup = null;
+                        this.openErrorModal(
+                            "Load Error",
+                            `The backup "${prepared.backup.name}" was created, but shapez could not load the save: ${
+                                err && err.message ? err.message : err
+                            }`
+                        );
                     }
                 });
 
