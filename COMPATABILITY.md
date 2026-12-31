@@ -12,17 +12,29 @@ Shapez2Industries is a small conversion helper, not a general save-migration fra
 
 No comprehensive cross-version compatibility matrix has been verified yet. Treat saves from other mod combinations or older releases as unverified, and test with a backup first.
 
+## Tested-version matrix
+
+The automated tests use synthetic save data and do not verify compatibility in the actual game. In-game combinations should be recorded here only after they have been tested directly.
+
+| shapez | shapez Industries | Shapez2Industries | Result |
+| --- | --- | --- | --- |
+| Not yet verified | Not yet verified | 0.1.0 | In-game testing still needed |
+
 ## Conversion behavior
 
 When you select a save with **Ctrl+M**, the mod creates a separate copy of the selected save before conversion. The copy is named with the suffix **`(pre-conversion backup)`** and appears in shapez's save list. If the save list already contains 30 saves, conversion is stopped rather than risk shapez removing an older save to make room.
 
+The main menu's **S2I** circle opens the conversion and restore actions. The conversion picker excludes backup entries to prevent nested backups. Choose **Restore a pre-conversion backup** to create and load a separate `(restored)` save while preserving both the backup and the existing converted save.
+
 After creating the backup, Shapez2Industries:
 
 - Adds or updates the active shapez Industries entry in the serialized mod list when available
+- Does not mark Shapez2Industries itself as a required save dependency; the converter can be removed after conversion
 - Repairs hub upgrade values that are not numbers, are not finite, or are below `1`
 - Reports entity types it does not recognize
 - Keeps unrecognized entities by default; strict filtering is disabled
 - Asks shapez to serialize and persist the converted game
+- Checks the selected save and required save-copy APIs before loading
 
 On success, an in-game summary shows the backup name, detected Industries version, repaired upgrade count, and any unrecognized entity types. Keep the backup until you have confirmed the converted save loads and behaves as expected.
 

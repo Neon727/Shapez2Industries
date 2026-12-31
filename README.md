@@ -4,7 +4,7 @@ Shapez2Industries is a save-conversion utility for **shapez**. It helps you take
 
 The conversion happens while a selected save is loading. Shapez2Industries checks that shapez Industries is enabled, adds its mod metadata to the save, identifies known Industries building types, and performs basic compatibility repairs. It also writes useful diagnostic information to the browser console.
 
-You do not need to edit any save files manually. Download the mod, place it in shapez's mods folder, restart the game, and press **Ctrl+M** to open the save picker.
+You do not need to edit any save files manually. Download the mod, place it in shapez's mods folder, and restart the game. Open the **S2I** circle button in the main menu's bottom-right corner to access conversion and backup tools, or press **Ctrl+M** to go straight to the conversion picker.
 
 > [!WARNING]
 > Back up your save before converting it. Conversion intentionally changes save data, and shapez Industries may also modify or reject data that belongs to a different game or mod setup.
@@ -36,18 +36,23 @@ Keep the original game or save files somewhere safe. Restarting is also recommen
 The conversion process begins only when shapez Industries is enabled and you explicitly select a save.
 
 1. Launch shapez with shapez Industries loaded.
-2. Press **Ctrl+M** in the game.
-3. Wait for the save picker dialog to appear.
-4. Choose the save you want to convert.
-5. Shapez2Industries creates a separate **pre-conversion backup** of that save.
-6. Shapez starts loading the selected save and the mod applies its conversion during deserialization.
-7. Shapez2Industries asks shapez to persist the converted save and shows a summary of the result.
+2. Click the **S2I** circle on the main menu and choose **Convert a vanilla save**, or press **Ctrl+M**.
+3. Choose a non-backup save from the picker.
+4. Shapez2Industries creates a separate **pre-conversion backup** of that save.
+5. Shapez starts loading the selected save and the mod applies its conversion during deserialization.
+6. Shapez2Industries asks shapez to persist the converted save and shows a summary of the result.
 
 The backup appears as another save with **`(pre-conversion backup)`** appended to its name. Keep it until you have confirmed the converted save works. Shapez supports up to 30 saves; if the save list is full, conversion stops instead of risking the removal of an older save.
 
 Do not close shapez or interrupt the load while the save is being converted. If shapez Industries is missing, a backup cannot be created, or conversion encounters an error, Shapez2Industries displays an in-game error dialog.
 
 The shortcut is exactly **Ctrl+M**: Ctrl must be held, while Alt and Shift must not be held. Pressing the shortcut while the picker or error dialog is already open does not create another copy of the dialog.
+
+## Restoring a backup
+
+The S2I menu includes **Restore a pre-conversion backup**. Choose the backup you want to recover and Shapez2Industries creates a separate save named with **`(restored)`**, then loads that copy. The original backup and converted save are left untouched.
+
+Backups are kept out of the conversion picker to prevent accidental nested backups. To convert a backup, restore it first and then convert the new `(restored)` save. Restoring also needs a free save slot; the tool will not remove another save to make room.
 
 ## What happens during conversion
 
@@ -57,6 +62,7 @@ Shapez2Industries:
 - Adds shapez Industries to the save's mod list if it is not already present
 - Detects known Industries entities from loaded shapez classes and mod source
 - Checks entity types and logs any types it cannot recognize
+- Checks that the selected save and the required shapez copy/load APIs are available before starting
 - Repairs hub upgrade values that are not numbers, are not finite, or are below `1`
 - Saves the converted result through shapez's save manager
 - Shows an in-game summary with the backup name, detected Industries version, repaired upgrade count, and any unrecognized entity types
@@ -83,11 +89,11 @@ A code-level option named `CONVERSION_OPTIONS.strictEntityFilter` exists for str
 - A save that already belongs to another mod setup may require additional migration outside this converter.
 - Updating shapez or either mod after conversion may require new testing and a fresh backup.
 
-See [`COMPATABILITY.md`](./COMPATABILITY.md) for the current support notes and known limitations.
+See [`COMPATABILITY.md`](./COMPATABILITY.md) for the current support notes, tested-version matrix, and known limitations.
 
 ## Running the tests
 
-The converter's data and backup behavior have small synthetic fixture tests. With Node.js installed, run:
+The converter, backup/restore flow, and main-menu button have synthetic fixture tests. With Node.js installed, run:
 
 ```sh
 node --test tests/conversion.test.js
