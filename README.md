@@ -1,4 +1,4 @@
-# Shapez2Industries
+![Shapez2Industries Logo](./assets/logo_large.png)
 
 Shapez2Industries is a save-conversion utility for **shapez**. It helps you take a save created in vanilla shapez and load it in a session where the **shapez Industries** mod is active.
 
