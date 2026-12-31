@@ -15,6 +15,9 @@ function createMod() {
         getElementById(id) {
             return elements.get(id) || null;
         },
+        querySelectorAll() {
+            return [];
+        },
         createElement(tagName) {
             return {
                 tagName,
@@ -88,6 +91,36 @@ test("the converter is not recorded as a savegame dependency", () => {
     vm.runInNewContext(source, context, { filename: sourcePath });
 
     assert.equal(context.MetadataUnderTest.doesNotAffectSavegame, true);
+});
+
+test("Industries detection uses shapez's active modLoader registry", () => {
+    const mod = createMod();
+    mod.detectIndustriesModInfo = Object.getPrototypeOf(mod).detectIndustriesModInfo;
+    mod.modLoader = {
+        mods: [
+            {
+                metadata: {
+                    id: "shapez-industries",
+                    name: "shapez Industries",
+                    version: "2.3.4",
+                    enabled: false,
+                },
+            },
+        ],
+    };
+
+    const industriesInfo = mod.detectIndustriesModInfo();
+    assert.equal(industriesInfo.id, "shapez-industries");
+    assert.equal(industriesInfo.version, "2.3.4");
+    assert.equal(industriesInfo.enabled, true);
+});
+
+test("Industries detection reports disabled when it is absent from the active mod list", () => {
+    const mod = createMod();
+    mod.detectIndustriesModInfo = Object.getPrototypeOf(mod).detectIndustriesModInfo;
+    mod.modLoader = { mods: [] };
+
+    assert.equal(mod.detectIndustriesModInfo().enabled, false);
 });
 
 test("conversion repairs invalid upgrades and reports unknown entities without removing them", () => {
