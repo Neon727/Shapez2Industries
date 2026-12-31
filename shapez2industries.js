@@ -260,9 +260,9 @@ class Mod extends shapez.Mod {
             }
         }
 
-        console.log("[shapez-industries-converter] Target mod:", targetId, targetVersion);
-        console.log("[shapez-industries-converter] Active upgrade keys:", runtimeInfo.upgradeKeys);
-        console.log("[shapez-industries-converter] Known building IDs:", Array.from(combinedBuildingIds));
+        console.log("[shapez2industries] Target mod:", targetId, targetVersion);
+        console.log("[shapez2industries] Active upgrade keys:", runtimeInfo.upgradeKeys);
+        console.log("[shapez2industries] Known building IDs:", Array.from(combinedBuildingIds));
 
         if (root && root.hubGoals && root.hubGoals.upgradeLevels) {
             for (const key of Object.keys(root.hubGoals.upgradeLevels)) {
@@ -282,7 +282,7 @@ class Mod extends shapez.Mod {
             }
 
             if (unknownTypes.size > 0) {
-                console.warn("[shapez-industries-converter] Unrecognized entity types:", Array.from(unknownTypes));
+                console.warn("[shapez2industries] Unrecognized entity types:", Array.from(unknownTypes));
             }
 
             if (CONVERSION_OPTIONS.strictEntityFilter) {
@@ -297,10 +297,10 @@ class Mod extends shapez.Mod {
     }
 
     openErrorModal(headingText, messageText) {
-        if (document.getElementById("shapez-industries-converter-modal")) return;
+        if (document.getElementById("shapez2industries-modal")) return;
 
         const overlay = document.createElement("div");
-        overlay.id = "shapez-industries-converter-modal";
+        overlay.id = "shapez2industries-modal";
         Object.assign(overlay.style, {
             position: "fixed",
             inset: "0",
@@ -381,12 +381,12 @@ class Mod extends shapez.Mod {
     }
 
     openSavePickerModal() {
-        if (document.getElementById("shapez-industries-converter-modal")) return;
+        if (document.getElementById("shapez2industries-modal")) return;
 
         const savegames = (this.app && this.app.savegameMgr && this.app.savegameMgr.getSavegamesMetaData()) || [];
 
         const overlay = document.createElement("div");
-        overlay.id = "shapez-industries-converter-modal";
+        overlay.id = "shapez2industries-modal";
         Object.assign(overlay.style, {
             position: "fixed",
             inset: "0",
