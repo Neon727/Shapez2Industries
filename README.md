@@ -39,11 +39,13 @@ The conversion process begins only when shapez Industries is enabled and you exp
 2. Press **Ctrl+M** in the game.
 3. Wait for the save picker dialog to appear.
 4. Choose the save you want to convert.
-5. Shapez starts loading the selected save.
-6. Shapez2Industries applies its conversion during deserialization.
-7. The mod attempts to persist the updated save after conversion succeeds.
+5. Shapez2Industries creates a separate **pre-conversion backup** of that save.
+6. Shapez starts loading the selected save and the mod applies its conversion during deserialization.
+7. Shapez2Industries asks shapez to persist the converted save and shows a summary of the result.
 
-Do not close shapez or interrupt the load while the save is being converted. If shapez Industries is missing or conversion encounters an error, Shapez2Industries displays an in-game error dialog instead of continuing.
+The backup appears as another save with **`(pre-conversion backup)`** appended to its name. Keep it until you have confirmed the converted save works. Shapez supports up to 30 saves; if the save list is full, conversion stops instead of risking the removal of an older save.
+
+Do not close shapez or interrupt the load while the save is being converted. If shapez Industries is missing, a backup cannot be created, or conversion encounters an error, Shapez2Industries displays an in-game error dialog.
 
 The shortcut is exactly **Ctrl+M**: Ctrl must be held, while Alt and Shift must not be held. Pressing the shortcut while the picker or error dialog is already open does not create another copy of the dialog.
 
@@ -55,15 +57,16 @@ Shapez2Industries:
 - Adds shapez Industries to the save's mod list if it is not already present
 - Detects known Industries entities from loaded shapez classes and mod source
 - Checks entity types and logs any types it cannot recognize
-- Repairs hub upgrade values that are not finite numbers or are below `1`
-- Attempts to save the converted result after deserialization
+- Repairs hub upgrade values that are not numbers, are not finite, or are below `1`
+- Saves the converted result through shapez's save manager
+- Shows an in-game summary with the backup name, detected Industries version, repaired upgrade count, and any unrecognized entity types
 
 The mod includes a built-in list of common shapez Industries building IDs, such as miners, smart balancers, underground belts, stackers, cutters, storage, painters, combiners, crossings, hyperlinks, and compressors. It also scans loaded shapez classes and recognizable mod source where possible, allowing additional registered building IDs to be added to the known-type list.
 
 The save metadata, upgrade levels, and entity list are handled differently from one another:
 
 - **Mod metadata:** The converter adds or updates the shapez Industries entry.
-- **Upgrade levels:** Invalid numeric values are corrected to at least `1`.
+- **Upgrade levels:** Invalid values are corrected to at least `1`.
 - **Entity types:** The mod reports unknown types but does not remove them by default.
 
 ## Entity filtering
@@ -79,6 +82,18 @@ A code-level option named `CONVERSION_OPTIONS.strictEntityFilter` exists for str
 - Existing vanilla buildings that shapez Industries supports should normally remain usable, while custom or malformed data may differ.
 - A save that already belongs to another mod setup may require additional migration outside this converter.
 - Updating shapez or either mod after conversion may require new testing and a fresh backup.
+
+See [`COMPATABILITY.md`](./COMPATABILITY.md) for the current support notes and known limitations.
+
+## Running the tests
+
+The converter's data and backup behavior have small synthetic fixture tests. With Node.js installed, run:
+
+```sh
+node --test tests/conversion.test.js
+```
+
+These fixtures test conversion logic; they are not complete game saves and should not be imported into shapez.
 
 ## Logs and debugging
 
