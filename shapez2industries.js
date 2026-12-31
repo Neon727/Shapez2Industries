@@ -227,7 +227,7 @@ class Mod extends shapez.Mod {
 
     detectIndustriesModInfo() {
         const fallback = { id: "shapez-industries", version: "1.1.6", enabled: false };
-        const modMgr = this.app && this.app.modMgr;
+        const modMgr = this.modLoader || (this.app && (this.app.modLoader || this.app.modMgr));
 
         const candidates = [];
         if (modMgr) {
@@ -240,18 +240,20 @@ class Mod extends shapez.Mod {
 
         for (const entry of candidates) {
             if (!entry) continue;
-            const meta = entry.metadata || entry.METADATA || (entry.mod && entry.mod.metadata);
+            const meta = entry.metadata || entry.METADATA || (entry.mod && entry.mod.metadata) || entry.meta;
             const rawId = (meta && meta.id) || entry.id || "";
-            if (String(rawId).toLowerCase().includes("industr")) {
-                const disabledFlag =
-                    entry.enabled === false ||
-                    entry.disabled === true ||
-                    (meta && (meta.enabled === false || meta.disabled === true));
+            const rawName = (meta && meta.name) || entry.name || "";
+            if (`${rawId} ${rawName}`.toLowerCase().includes("industr")) {
+                const hasActiveModLoader = !!(this.modLoader || (this.app && this.app.modLoader));
 
                 return {
                     id: meta && meta.id ? meta.id : rawId || fallback.id,
                     version: (meta && meta.version) || entry.version || fallback.version,
-                    enabled: !disabledFlag,
+                    enabled: hasActiveModLoader
+                        ? true
+                        : entry.enabled !== false &&
+                          entry.disabled !== true &&
+                          !(meta && (meta.enabled === false || meta.disabled === true)),
                 };
             }
         }
