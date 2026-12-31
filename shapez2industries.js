@@ -581,16 +581,42 @@ class Mod extends shapez.Mod {
         if (!data || !Array.isArray(data.entities)) return changes;
 
         for (const entity of data.entities) {
-            if (!entity || entity.type !== "balancer") continue;
-            const replacement = INDUSTRIES_BALANCER_VARIANTS[entity.variant];
+            const staticMapEntity =
+                entity && entity.components && entity.components.StaticMapEntity;
+            if (!staticMapEntity || staticMapEntity.code === undefined) continue;
+
+            if (
+                typeof shapez.getBuildingDataFromCode !== "function" ||
+                typeof shapez.getCodeFromBuildingData !== "function"
+            ) {
+                throw new Error(
+                    "This shapez version does not expose building-code lookup APIs required to convert vanilla balancers."
+                );
+            }
+
+            const buildingData = shapez.getBuildingDataFromCode(staticMapEntity.code);
+            if (!buildingData || !buildingData.metaInstance || buildingData.metaInstance.getId() !== "balancer") {
+                continue;
+            }
+
+            const replacement = INDUSTRIES_BALANCER_VARIANTS[buildingData.variant];
             if (!replacement) continue;
+            const replacementCode = shapez.getCodeFromBuildingData(
+                buildingData.metaInstance,
+                replacement.variant,
+                replacement.rotationVariant
+            );
+            if (replacementCode === undefined || replacementCode === null) {
+                throw new Error(
+                    `shapez Industries does not have a registered ${replacement.variant} balancer variant.`
+                );
+            }
 
             changes.push({
-                from: entity.variant,
+                from: buildingData.variant,
                 to: replacement.variant,
             });
-            entity.variant = replacement.variant;
-            entity.rotationVariant = replacement.rotationVariant;
+            staticMapEntity.code = replacementCode;
         }
 
         if (changes.length > 0) {

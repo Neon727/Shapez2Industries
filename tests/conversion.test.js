@@ -11,6 +11,19 @@ const fixture = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
 
 function createMod() {
     const elements = new Map();
+    const buildingDataByCode = new Map();
+    const codeByBuildingVariant = new Map();
+    const shapezApi = {
+        Mod: class {},
+        getBuildingDataFromCode(code) {
+            return buildingDataByCode.get(code);
+        },
+        getCodeFromBuildingData(metaInstance, variant, rotationVariant) {
+            return codeByBuildingVariant.get(
+                `${metaInstance.getId()}/${variant}/${rotationVariant}`
+            );
+        },
+    };
     const document = {
         getElementById(id) {
             return elements.get(id) || null;
@@ -42,7 +55,7 @@ function createMod() {
         },
     };
     const context = {
-        shapez: { Mod: class {} },
+        shapez: shapezApi,
         console: { log() {}, warn() {}, error() {} },
         window: { addEventListener() {}, removeEventListener() {} },
         document,
@@ -61,6 +74,8 @@ function createMod() {
         upgradeKeys: [],
     });
     mod.testElements = elements;
+    mod.testBuildingDataByCode = buildingDataByCode;
+    mod.testCodeByBuildingVariant = codeByBuildingVariant;
     return mod;
 }
 
@@ -140,12 +155,36 @@ test("conversion repairs invalid upgrades and reports unknown entities without r
 test("conversion maps vanilla balancer variants before Industries deserializes the save", async () => {
     const mod = createMod();
     const metadata = { internalId: "source-id", name: "Vanilla Factory" };
-    const legacyEntities = [
-        { type: "balancer", variant: "merger", rotationVariant: 0 },
-        { type: "balancer", variant: "merger-inverse", rotationVariant: 0 },
-        { type: "balancer", variant: "splitter", rotationVariant: 0 },
-        { type: "balancer", variant: "splitter-inverse", rotationVariant: 0 },
+    const balancerMeta = { getId: () => "balancer" };
+    const sourceVariants = [
+        ["vanilla-merger", "merger"],
+        ["vanilla-merger-inverse", "merger-inverse"],
+        ["vanilla-splitter", "splitter"],
+        ["vanilla-splitter-inverse", "splitter-inverse"],
     ];
+    const targetCodes = [101, 102, 103, 104];
+    for (let i = 0; i < sourceVariants.length; i++) {
+        const [sourceCode, sourceVariant] = sourceVariants[i];
+        mod.testBuildingDataByCode.set(sourceCode, {
+            metaInstance: balancerMeta,
+            variant: sourceVariant,
+        });
+        const targetVariant = i < 2 ? "smart-merger" : "smart-splitter";
+        const targetRotationVariant = i % 2 === 0 ? 2 : 1;
+        mod.testCodeByBuildingVariant.set(
+            `balancer/${targetVariant}/${targetRotationVariant}`,
+            targetCodes[i]
+        );
+        mod.testBuildingDataByCode.set(targetCodes[i], {
+            metaInstance: balancerMeta,
+            variant: targetVariant,
+            rotationVariant: targetRotationVariant,
+        });
+    }
+    const legacyEntities = sourceVariants.map(([code]) => ({
+        uid: 1,
+        components: { StaticMapEntity: { code } },
+    }));
     const sourceSave = {
         internalId: metadata.internalId,
         metaDataRef: metadata,
@@ -172,17 +211,15 @@ test("conversion maps vanilla balancer variants before Industries deserializes t
         ["smart-merger", "smart-merger", "smart-splitter", "smart-splitter"]
     );
     assert.deepEqual(
-        sourceSave.currentData.dump.entities.map((entity) => [entity.variant, entity.rotationVariant]),
-        [
-            ["smart-merger", 2],
-            ["smart-merger", 1],
-            ["smart-splitter", 2],
-            ["smart-splitter", 1],
-        ]
+        sourceSave.currentData.dump.entities.map((entity) => entity.components.StaticMapEntity.code),
+        targetCodes
     );
     assert.deepEqual(
-        Array.from(backup.currentData.dump.entities, (entity) => entity.variant),
-        ["merger", "merger-inverse", "splitter", "splitter-inverse"]
+        Array.from(
+            backup.currentData.dump.entities,
+            (entity) => entity.components.StaticMapEntity.code
+        ),
+        sourceVariants.map(([code]) => code)
     );
 });
 
