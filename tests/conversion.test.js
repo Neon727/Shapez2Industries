@@ -10,11 +10,39 @@ const source = `${fs.readFileSync(sourcePath, "utf8")}\nglobalThis.ModUnderTest 
 const fixture = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
 
 function createMod() {
+    const elements = new Map();
+    const document = {
+        getElementById(id) {
+            return elements.get(id) || null;
+        },
+        createElement(tagName) {
+            return {
+                tagName,
+                style: {},
+                attributes: {},
+                listeners: {},
+                setAttribute(name, value) {
+                    this.attributes[name] = value;
+                },
+                addEventListener(name, listener) {
+                    this.listeners[name] = listener;
+                },
+                remove() {
+                    elements.delete(this.id);
+                },
+            };
+        },
+        body: {
+            appendChild(element) {
+                elements.set(element.id, element);
+            },
+        },
+    };
     const context = {
         shapez: { Mod: class {} },
         console: { log() {}, warn() {}, error() {} },
         window: { addEventListener() {}, removeEventListener() {} },
-        document: { getElementById() { return null; } },
+        document,
     };
     vm.runInNewContext(source, context, { filename: sourcePath });
 
@@ -29,12 +57,26 @@ function createMod() {
         knownBuildingIds: new Set(["miner-deep"]),
         upgradeKeys: [],
     });
+    mod.testElements = elements;
     return mod;
 }
 
 function cloneFixture() {
     return JSON.parse(JSON.stringify(fixture));
 }
+
+test("main-menu state adds the S2I button and other states remove it", () => {
+    const mod = createMod();
+    mod.onStateEntered({ key: "MainMenuState" });
+    const button = mod.testElements.get("shapez2industries-menu-button");
+
+    assert.ok(button);
+    assert.equal(button.textContent, "S2I");
+    assert.equal(button.attributes["aria-label"], "Open Shapez2Industries save tools");
+
+    mod.onStateEntered({ key: "InGameState" });
+    assert.equal(mod.testElements.has("shapez2industries-menu-button"), false);
+});
 
 test("conversion repairs invalid upgrades and reports unknown entities without removing them", () => {
     const mod = createMod();
@@ -110,7 +152,7 @@ test("failed backup writes are cleaned up and prevent loading", async () => {
     const savegame = {
         internalId: "original-id",
         currentData: cloneFixture(),
-        metaDataRef: { name: "Vanilla Factory" },
+        metaDataRef: { internalId: "original-id", name: "Vanilla Factory" },
         async readAsync() {},
     };
     const backup = {
@@ -132,8 +174,68 @@ test("failed backup writes are cleaned up and prevent loading", async () => {
         },
     };
 
-    await assert.rejects(mod.prepareSaveForConversion("original-id"), /Could not write the safety backup/);
+    await assert.rejects(mod.prepareSaveForConversion("original-id"), /Could not write the safety copy/);
     assert.deepEqual(events, ["cleanup"]);
+});
+
+test("backups restore to a new save while keeping the original backup unchanged", async () => {
+    const mod = createMod();
+    const sourceMetadata = {
+        internalId: "backup-id",
+        name: "Vanilla Factory (pre-conversion backup)",
+    };
+    const sourceSave = {
+        internalId: sourceMetadata.internalId,
+        metaDataRef: sourceMetadata,
+        currentData: null,
+        async readAsync() {
+            this.currentData = cloneFixture();
+        },
+    };
+    const restoredSave = {
+        internalId: "restored-id",
+        metaDataRef: {},
+        async writeSavegameAndMetadata() {},
+    };
+    mod.app = {
+        savegameMgr: {
+            getSavegamesMetaData: () => [sourceMetadata],
+            getSavegameById: () => sourceSave,
+            createNewSavegame: () => restoredSave,
+        },
+    };
+
+    const result = await mod.prepareBackupRestore("backup-id");
+    const restoredType = restoredSave.currentData.entities[0].type;
+    sourceSave.currentData.entities[0].type = "changed";
+
+    assert.equal(result.name, "Vanilla Factory (restored)");
+    assert.equal(result.savegame, restoredSave);
+    assert.equal(restoredType, "miner-deep");
+    assert.equal(restoredSave.metaDataRef.name, result.name);
+});
+
+test("conversion refuses to make a nested backup from a pre-conversion backup", async () => {
+    const mod = createMod();
+    let createCalled = false;
+    mod.app = {
+        savegameMgr: {
+            getSavegamesMetaData: () => [{}],
+            createNewSavegame() {
+                createCalled = true;
+            },
+        },
+    };
+
+    await assert.rejects(
+        mod.createBackupSavegame({
+            internalId: "backup-id",
+            currentData: cloneFixture(),
+            metaDataRef: { name: "Vanilla Factory (pre-conversion backup)" },
+        }),
+        /Restore this backup/
+    );
+    assert.equal(createCalled, false);
 });
 
 test("selected save is read and backed up before it is returned for loading", async () => {
@@ -142,7 +244,7 @@ test("selected save is read and backed up before it is returned for loading", as
     const savegame = {
         internalId: "original-id",
         currentData: null,
-        metaDataRef: { name: "Vanilla Factory" },
+        metaDataRef: { internalId: "original-id", name: "Vanilla Factory" },
         async readAsync() {
             events.push("read");
             this.currentData = cloneFixture();
