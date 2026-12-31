@@ -1,0 +1,504 @@
+// ==UserScript==
+// @name         Shapez2Industries
+// @id           shapez2industries 
+// @version      0.1.0
+// @author       Neon
+// @description  Press Ctrl+M in shapez to pick a save and convert it for shapez Industries on load.
+// ==/UserScript==
+
+const METADATA = {
+    website: "https://neondoesstuff.com",
+    author: "You",
+    name: "Shapez2Industries",
+    version: "0.1.0",
+    id: "shapez2industries",
+    description: "Press Ctrl+M in shapez to pick a save and convert it for shapez Industries on load.",
+    minimumGameVersion: ">=1.5.0",
+    doesNotAffectSavegame: true,
+};
+
+const CONVERSION_OPTIONS = {
+    strictEntityFilter: false, // Set true only if you want unknown entity types removed
+};
+
+const KNOWN_INDUSTRIES_BUILDINGS = [
+    "miner-deep",
+    "balancer-smart-splitter",
+    "balancer-smart-merger",
+    "underground_belt-smart",
+    "stacker-quad",
+    "cutter-laser",
+    "storage-mini",
+    "painter-quad",
+    "shape_combiner",
+    "belt_crossing",
+    "hyperlink",
+    "shape_compressor",
+];
+
+class Mod extends shapez.Mod {
+    init() {
+        this.pendingConvertSaveId = null;
+        this._activeEscapeHandler = null;
+
+        this.signals.gameDeserialized.add(this.onGameDeserialized, this);
+
+        window.addEventListener("keydown", (event) => {
+            if (event.ctrlKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "m") {
+                event.preventDefault();
+                this.handleConvertHotkey();
+            }
+        });
+    }
+
+    handleConvertHotkey() {
+        const industriesInfo = this.detectIndustriesModInfo();
+        if (!industriesInfo.enabled) {
+            this.openErrorModal(
+                "shapez Industries Required",
+                "shapez Industries is not enabled in this session. Enable shapez Industries before converting a shapez save."
+            );
+            return;
+        }
+
+        this.openSavePickerModal();
+    }
+
+    detectIndustriesModInfo() {
+        const fallback = { id: "shapez-industries", version: "1.1.6", enabled: false };
+        const modMgr = this.app && this.app.modMgr;
+
+        const candidates = [];
+        if (modMgr) {
+            if (Array.isArray(modMgr.mods)) {
+                candidates.push(...modMgr.mods);
+            } else if (modMgr.mods && typeof modMgr.mods === "object") {
+                candidates.push(...Object.values(modMgr.mods));
+            }
+        }
+
+        for (const entry of candidates) {
+            if (!entry) continue;
+            const meta = entry.metadata || entry.METADATA || (entry.mod && entry.mod.metadata);
+            const rawId = (meta && meta.id) || entry.id || "";
+            if (String(rawId).toLowerCase().includes("industr")) {
+                const disabledFlag =
+                    entry.enabled === false ||
+                    entry.disabled === true ||
+                    (meta && (meta.enabled === false || meta.disabled === true));
+
+                return {
+                    id: meta && meta.id ? meta.id : rawId || fallback.id,
+                    version: (meta && meta.version) || entry.version || fallback.version,
+                    enabled: !disabledFlag,
+                };
+            }
+        }
+
+        if (typeof document !== "undefined") {
+            const scripts = Array.from(document.querySelectorAll("script[src]"));
+            const hasScript = scripts.some((s) => /shapez[-_]?industries/i.test(s.src || ""));
+            if (hasScript) {
+                return { ...fallback, enabled: true };
+            }
+        }
+
+        return fallback;
+    }
+
+    findIndustriesSourceText() {
+        if (typeof document === "undefined") return null;
+
+        const scripts = Array.from(document.querySelectorAll("script"));
+        for (const script of scripts) {
+            const text = script.textContent || "";
+            if (/shapez[-_]?industries|miner-deep|balancer-smart-splitter|shape_combiner/i.test(text)) {
+                return text;
+            }
+        }
+
+        return null;
+    }
+
+    inspectRuntimeRegistries(root, sourceText = null) {
+        const knownBuildingIds = new Set(KNOWN_INDUSTRIES_BUILDINGS);
+
+        if (typeof shapez !== "undefined") {
+            for (const key of Object.keys(shapez)) {
+                const cls = shapez[key];
+                if (typeof cls === "function" && cls.prototype && typeof cls.prototype.getId === "function") {
+                    try {
+                        const instance = Object.create(cls.prototype);
+                        const id = instance.getId();
+                        if (typeof id === "string" && id.length > 0) {
+                            knownBuildingIds.add(id);
+                        }
+                    } catch (_) {
+                        // Ignore classes whose getId() requires initialized fields
+                    }
+                }
+            }
+        }
+
+        const effectiveSource = sourceText || this.findIndustriesSourceText();
+        if (effectiveSource) {
+            const parsed = this.parseIndustriesSourceText(effectiveSource);
+            for (const id of parsed.buildingIds) {
+                knownBuildingIds.add(id);
+            }
+        }
+
+        const upgradeKeys =
+            root && root.hubGoals && root.hubGoals.upgradeLevels
+                ? Object.keys(root.hubGoals.upgradeLevels)
+                : [];
+
+        return { knownBuildingIds, upgradeKeys };
+    }
+
+    parseIndustriesSourceText(sourceText) {
+        if (!sourceText || typeof sourceText !== "string") {
+            return { id: null, version: null, buildingIds: [], upgradeKeys: [] };
+        }
+
+        const idMatch = sourceText.match(/\bid\s*:\s*["'`]([^"'`]+)["'`]/);
+        const versionMatch = sourceText.match(/\bversion\s*:\s*["'`]([^"'`]+)["'`]/);
+
+        const buildingIds = new Set(KNOWN_INDUSTRIES_BUILDINGS);
+
+        const getIdRegex = /getId\s*\(\s*\)\s*\{[^}]*return\s*["'`]([^"'`]+)["'`]/g;
+        let match;
+        while ((match = getIdRegex.exec(sourceText)) !== null) {
+            buildingIds.add(match[1]);
+        }
+
+        const literalIdRegex = /["'`]([a-z][a-z0-9]*(?:[-_][a-z0-9]+)+)["'`]/g;
+        while ((match = literalIdRegex.exec(sourceText)) !== null) {
+            const candidate = match[1];
+            if (
+                /miner|balancer|belt|stacker|cutter|storage|painter|combiner|crossing|hyperlink|compressor|splitter|merger|underground/i.test(
+                    candidate
+                )
+            ) {
+                buildingIds.add(candidate);
+            }
+        }
+
+        const upgradeKeys = new Set();
+        const upgradeRegex = /upgradeLevels\s*\[\s*["'`]([^"'`]+)["'`]\s*\]/g;
+        while ((match = upgradeRegex.exec(sourceText)) !== null) {
+            upgradeKeys.add(match[1]);
+        }
+
+        return {
+            id: idMatch ? idMatch[1] : null,
+            version: versionMatch ? versionMatch[1] : null,
+            buildingIds: Array.from(buildingIds),
+            upgradeKeys: Array.from(upgradeKeys),
+        };
+    }
+
+    onGameDeserialized(root, data) {
+        const savegameMgr = this.app && this.app.savegameMgr;
+        const currentSave = savegameMgr && savegameMgr.getCurrentSavegame();
+        if (!currentSave) return;
+
+        const saveId = currentSave.internalId;
+        if (!this.pendingConvertSaveId || saveId !== this.pendingConvertSaveId) {
+            return;
+        }
+
+        this.pendingConvertSaveId = null;
+
+        const industriesInfo = this.detectIndustriesModInfo();
+        if (!industriesInfo.enabled) {
+            this.openErrorModal(
+                "Conversion Cancelled",
+                "shapez Industries is not enabled, so the save was not converted."
+            );
+            return;
+        }
+
+        console.log("[shapez2industries] Converting save on load:", saveId);
+
+        try {
+            this.convertSaveData(root, data);
+            if (typeof currentSave.saveData === "function") {
+                currentSave.saveData();
+                console.log("[shapez2industries] Conversion finished and save persisted.");
+            }
+        } catch (err) {
+            console.error("[shapez2industries] Conversion failed:", err);
+            this.openErrorModal(
+                "Conversion Error",
+                `An error occurred while converting the save: ${err && err.message ? err.message : err}`
+            );
+        }
+    }
+
+    convertSaveData(root, data, parsedFromSource = null) {
+        const detected = this.detectIndustriesModInfo();
+        const targetId = (parsedFromSource && parsedFromSource.id) || detected.id;
+        const targetVersion = (parsedFromSource && parsedFromSource.version) || detected.version;
+
+        if (data && Array.isArray(data.mods)) {
+            const existing = data.mods.find((m) => m && m.id === targetId);
+            if (!existing) {
+                data.mods.push({ id: targetId, version: targetVersion });
+            } else if (targetVersion) {
+                existing.version = targetVersion;
+            }
+        }
+
+        const sourceText = parsedFromSource ? null : this.findIndustriesSourceText();
+        const runtimeInfo = this.inspectRuntimeRegistries(root, sourceText);
+        const combinedBuildingIds = new Set(runtimeInfo.knownBuildingIds);
+
+        if (parsedFromSource && Array.isArray(parsedFromSource.buildingIds)) {
+            for (const id of parsedFromSource.buildingIds) {
+                combinedBuildingIds.add(id);
+            }
+        }
+
+        console.log("[shapez-industries-converter] Target mod:", targetId, targetVersion);
+        console.log("[shapez-industries-converter] Active upgrade keys:", runtimeInfo.upgradeKeys);
+        console.log("[shapez-industries-converter] Known building IDs:", Array.from(combinedBuildingIds));
+
+        if (root && root.hubGoals && root.hubGoals.upgradeLevels) {
+            for (const key of Object.keys(root.hubGoals.upgradeLevels)) {
+                const val = root.hubGoals.upgradeLevels[key];
+                if (typeof val === "number" && (!Number.isFinite(val) || val < 1)) {
+                    root.hubGoals.upgradeLevels[key] = 1;
+                }
+            }
+        }
+
+        if (data && Array.isArray(data.entities) && combinedBuildingIds.size > 0) {
+            const unknownTypes = new Set();
+            for (const ent of data.entities) {
+                if (ent && typeof ent.type === "string" && !combinedBuildingIds.has(ent.type)) {
+                    unknownTypes.add(ent.type);
+                }
+            }
+
+            if (unknownTypes.size > 0) {
+                console.warn("[shapez-industries-converter] Unrecognized entity types:", Array.from(unknownTypes));
+            }
+
+            if (CONVERSION_OPTIONS.strictEntityFilter) {
+                const beforeCount = data.entities.length;
+                data.entities = data.entities.filter((ent) => {
+                    if (!ent || typeof ent.type !== "string") return true;
+                    return combinedBuildingIds.has(ent.type);
+                });
+                console.log(`[shapez-industries-converter] Filtered entities: ${beforeCount} -> ${data.entities.length}`);
+            }
+        }
+    }
+
+    openErrorModal(headingText, messageText) {
+        if (document.getElementById("shapez-industries-converter-modal")) return;
+
+        const overlay = document.createElement("div");
+        overlay.id = "shapez-industries-converter-modal";
+        Object.assign(overlay.style, {
+            position: "fixed",
+            inset: "0",
+            backgroundColor: "rgba(0, 0, 0, 0.72)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: "99999",
+            fontFamily: "'Barlow', sans-serif",
+        });
+
+        const card = document.createElement("div");
+        Object.assign(card.style, {
+            backgroundColor: "#22262e",
+            color: "#ffffff",
+            border: "2px solid #c53030",
+            borderRadius: "8px",
+            padding: "20px",
+            width: "360px",
+            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.65)",
+        });
+
+        const title = document.createElement("h2");
+        title.textContent = headingText;
+        Object.assign(title.style, {
+            margin: "0 0 10px 0",
+            fontSize: "18px",
+            fontWeight: "600",
+            color: "#feb2b2",
+        });
+        card.appendChild(title);
+
+        const body = document.createElement("p");
+        body.textContent = messageText;
+        Object.assign(body.style, {
+            margin: "0 0 16px 0",
+            fontSize: "14px",
+            lineHeight: "1.45",
+            color: "#e2e8f0",
+        });
+        card.appendChild(body);
+
+        const closeModal = () => {
+            overlay.remove();
+            if (this._activeEscapeHandler) {
+                window.removeEventListener("keydown", this._activeEscapeHandler);
+                this._activeEscapeHandler = null;
+            }
+        };
+
+        this._activeEscapeHandler = (e) => {
+            if (e.key === "Escape") closeModal();
+        };
+        window.addEventListener("keydown", this._activeEscapeHandler);
+
+        overlay.addEventListener("click", (e) => {
+            if (e.target === overlay) closeModal();
+        });
+
+        const okBtn = document.createElement("button");
+        okBtn.textContent = "OK";
+        Object.assign(okBtn.style, {
+            width: "100%",
+            padding: "9px 12px",
+            backgroundColor: "#9b2c2c",
+            color: "#ffffff",
+            border: "1px solid #c53030",
+            borderRadius: "4px",
+            cursor: "pointer",
+            fontSize: "14px",
+            fontWeight: "600",
+        });
+        okBtn.addEventListener("click", closeModal);
+        card.appendChild(okBtn);
+
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+    }
+
+    openSavePickerModal() {
+        if (document.getElementById("shapez-industries-converter-modal")) return;
+
+        const savegames = (this.app && this.app.savegameMgr && this.app.savegameMgr.getSavegamesMetaData()) || [];
+
+        const overlay = document.createElement("div");
+        overlay.id = "shapez-industries-converter-modal";
+        Object.assign(overlay.style, {
+            position: "fixed",
+            inset: "0",
+            backgroundColor: "rgba(0, 0, 0, 0.7)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: "99999",
+            fontFamily: "'Barlow', sans-serif",
+        });
+
+        const card = document.createElement("div");
+        Object.assign(card.style, {
+            backgroundColor: "#22262e",
+            color: "#ffffff",
+            border: "2px solid #414856",
+            borderRadius: "8px",
+            padding: "20px",
+            width: "360px",
+            maxHeight: "70vh",
+            overflowY: "auto",
+            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.6)",
+        });
+
+        const title = document.createElement("h2");
+        title.textContent = "Convert Save on Load (shapez)";
+        Object.assign(title.style, {
+            margin: "0 0 14px 0",
+            fontSize: "18px",
+            fontWeight: "600",
+        });
+        card.appendChild(title);
+
+        const closeModal = () => {
+            overlay.remove();
+            if (this._activeEscapeHandler) {
+                window.removeEventListener("keydown", this._activeEscapeHandler);
+                this._activeEscapeHandler = null;
+            }
+        };
+
+        this._activeEscapeHandler = (e) => {
+            if (e.key === "Escape") closeModal();
+        };
+        window.addEventListener("keydown", this._activeEscapeHandler);
+
+        overlay.addEventListener("click", (e) => {
+            if (e.target === overlay) closeModal();
+        });
+
+        if (savegames.length === 0) {
+            const empty = document.createElement("p");
+            empty.textContent = "No saved games found.";
+            empty.style.opacity = "0.7";
+            card.appendChild(empty);
+        } else {
+            for (const save of savegames) {
+                const btn = document.createElement("button");
+                btn.textContent = save.name || `Save ${save.internalId}`;
+                Object.assign(btn.style, {
+                    display: "block",
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "10px 12px",
+                    marginBottom: "8px",
+                    backgroundColor: "#2f3542",
+                    color: "#ffffff",
+                    border: "1px solid #4b5568",
+                    borderRadius: "4px",
+                    cursor: "pointer",
+                    fontSize: "14px",
+                });
+
+                btn.addEventListener("mouseenter", () => {
+                    btn.style.backgroundColor = "#3d4657";
+                });
+                btn.addEventListener("mouseleave", () => {
+                    btn.style.backgroundColor = "#2f3542";
+                });
+
+                btn.addEventListener("click", () => {
+                    this.pendingConvertSaveId = save.internalId;
+                    closeModal();
+
+                    const savegame = this.app.savegameMgr.getSavegameById(save.internalId);
+                    if (savegame) {
+                        this.app.stateMgr.moveToState("InGameState", { savegame });
+                    } else {
+                        this.pendingConvertSaveId = null;
+                    }
+                });
+
+                card.appendChild(btn);
+            }
+        }
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.textContent = "Cancel";
+        Object.assign(cancelBtn.style, {
+            width: "100%",
+            padding: "8px 12px",
+            marginTop: "8px",
+            backgroundColor: "transparent",
+            color: "#b0b8c5",
+            border: "1px solid #4b5568",
+            borderRadius: "4px",
+            cursor: "pointer",
+        });
+        cancelBtn.addEventListener("click", closeModal);
+        card.appendChild(cancelBtn);
+
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+    }
+}
