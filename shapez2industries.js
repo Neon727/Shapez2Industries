@@ -80,6 +80,80 @@ class Mod extends shapez.Mod {
                 outline: 2px solid #90cdf4;
                 outline-offset: 2px;
             }
+
+            .shapez2industries-modal-overlay {
+                position: fixed;
+                inset: 0;
+                z-index: 99999;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                box-sizing: border-box;
+                padding: calc(16px * var(--ui-scale, 1));
+                background: rgba(14, 17, 22, 0.78);
+                font-family: 'Barlow', sans-serif;
+            }
+
+            .shapez2industries-modal-card {
+                box-sizing: border-box;
+                padding: calc(20px * var(--ui-scale, 1));
+                border: 1px solid #4c5968;
+                border-radius: 6px;
+                background: #252a32;
+                color: #eef2f6;
+                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+                font-size: calc(14px * var(--ui-scale, 1));
+            }
+
+            .shapez2industries-modal-title {
+                margin: 0 0 10px;
+                color: #f3f5f7;
+                font-size: calc(18px * var(--ui-scale, 1));
+                font-weight: 700;
+                letter-spacing: 0.02em;
+            }
+
+            .shapez2industries-modal-button {
+                box-sizing: border-box;
+                border: 1px solid #526274;
+                border-radius: 4px;
+                padding: calc(9px * var(--ui-scale, 1)) calc(12px * var(--ui-scale, 1));
+                color: #f3f5f7;
+                font: 600 calc(14px * var(--ui-scale, 1)) 'Barlow', sans-serif;
+                cursor: pointer;
+                transition: background-color 120ms ease, border-color 120ms ease;
+            }
+
+            .shapez2industries-modal-button:focus-visible {
+                outline: 2px solid #70d6ce;
+                outline-offset: 2px;
+            }
+
+            .shapez2industries-modal-button-primary {
+                border-color: #51c7bc;
+                background: #267d79;
+            }
+
+            .shapez2industries-modal-button-primary:hover {
+                background: #31948e;
+            }
+
+            .shapez2industries-modal-button-secondary {
+                background: #303741;
+            }
+
+            .shapez2industries-modal-button-secondary:hover {
+                background: #3a4552;
+            }
+
+            .shapez2industries-modal-button-quiet {
+                background: transparent;
+                color: #c1cad4;
+            }
+
+            .shapez2industries-modal-button-quiet:hover {
+                background: #303741;
+            }
         `);
 
         window.addEventListener("keydown", (event) => {
@@ -127,32 +201,19 @@ class Mod extends shapez.Mod {
 
         const overlay = document.createElement("div");
         overlay.id = "shapez2industries-modal";
-        Object.assign(overlay.style, {
-            position: "fixed",
-            inset: "0",
-            backgroundColor: "rgba(0, 0, 0, 0.72)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: "99999",
-            fontFamily: "'Barlow', sans-serif",
-        });
+        overlay.className = "shapez2industries-modal-overlay";
 
         const card = document.createElement("div");
+        card.className = "shapez2industries-modal-card";
         Object.assign(card.style, {
-            backgroundColor: "#22262e",
-            color: "#ffffff",
-            border: "2px solid #414856",
-            borderRadius: "8px",
-            padding: "20px",
             width: "380px",
             maxWidth: "calc(100vw - 32px)",
-            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.6)",
         });
 
         const title = document.createElement("h2");
+        title.className = "shapez2industries-modal-title";
         title.textContent = "Shapez2Industries";
-        Object.assign(title.style, { margin: "0 0 8px 0", fontSize: "18px" });
+        title.style.marginBottom = "8px";
         card.appendChild(title);
 
         const description = document.createElement("p");
@@ -184,18 +245,13 @@ class Mod extends shapez.Mod {
         const addAction = (label, action) => {
             const button = document.createElement("button");
             button.type = "button";
+            button.className =
+                "shapez2industries-modal-button shapez2industries-modal-button-secondary";
             button.textContent = label;
             Object.assign(button.style, {
                 display: "block",
                 width: "100%",
-                padding: "10px 12px",
                 marginBottom: "8px",
-                backgroundColor: "#2f3542",
-                color: "#ffffff",
-                border: "1px solid #4b5568",
-                borderRadius: "4px",
-                cursor: "pointer",
-                fontSize: "14px",
                 textAlign: "left",
             });
             button.addEventListener("click", () => {
@@ -210,16 +266,12 @@ class Mod extends shapez.Mod {
 
         const cancelButton = document.createElement("button");
         cancelButton.type = "button";
+        cancelButton.className =
+            "shapez2industries-modal-button shapez2industries-modal-button-quiet";
         cancelButton.textContent = "Close";
         Object.assign(cancelButton.style, {
             width: "100%",
-            padding: "8px 12px",
             marginTop: "4px",
-            backgroundColor: "transparent",
-            color: "#b0b8c5",
-            border: "1px solid #4b5568",
-            borderRadius: "4px",
-            cursor: "pointer",
         });
         cancelButton.addEventListener("click", closeModal);
         card.appendChild(cancelButton);
@@ -701,71 +753,76 @@ class Mod extends shapez.Mod {
 
         const overlay = document.createElement("div");
         overlay.id = "shapez2industries-modal";
-        Object.assign(overlay.style, {
-            position: "fixed",
-            inset: "0",
-            backgroundColor: "rgba(0, 0, 0, 0.72)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: "99999",
-            fontFamily: "'Barlow', sans-serif",
-        });
+        overlay.className = "shapez2industries-modal-overlay";
+        overlay.setAttribute("role", "dialog");
+        overlay.setAttribute("aria-modal", "true");
 
         const card = document.createElement("div");
+        card.className = "shapez2industries-modal-card";
         Object.assign(card.style, {
-            backgroundColor: "#22262e",
-            color: "#ffffff",
-            border: "2px solid #38a169",
-            borderRadius: "8px",
-            padding: "20px",
-            width: "420px",
+            width: "400px",
             maxWidth: "calc(100vw - 32px)",
-            maxHeight: "80vh",
+            maxHeight: "calc(100vh - 32px)",
             overflowY: "auto",
-            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.65)",
         });
 
         const title = document.createElement("h2");
-        title.textContent = "Conversion complete";
-        Object.assign(title.style, {
-            margin: "0 0 10px 0",
-            fontSize: "18px",
-            fontWeight: "600",
-            color: "#9ae6b4",
-        });
+        title.className = "shapez2industries-modal-title";
+        title.textContent = "Conversion complete!";
+        title.style.color = "#70d6ce";
         card.appendChild(title);
 
-        const lines = [
-            `Save: ${(currentSave.metaDataRef && currentSave.metaDataRef.name) || currentSave.internalId}`,
-            `Safety backup: ${backup.name}`,
-            `Industries mod: ${report.targetId} (${report.targetVersion})`,
-            `Vanilla balancers converted: ${report.balancerVariantChanges.length}`,
-            `Upgrade values repaired: ${report.correctedUpgradeKeys.length}`,
-            `Unrecognized entity types: ${report.unknownEntityTypes.length}`,
-        ];
+        const description = document.createElement("p");
+        description.textContent = "Your save is ready to play with shapez Industries.";
+        Object.assign(description.style, {
+            margin: "0 0 16px",
+            color: "#c5ced8",
+            lineHeight: "1.45",
+        });
+        card.appendChild(description);
+
         if (report.balancerVariantChanges.length > 0) {
-            lines.push(
-                `Balancer mappings: ${report.balancerVariantChanges
-                    .map((change) => `${change.from} -> ${change.to}`)
-                    .join(", ")}`
-            );
-        }
-        if (report.unknownEntityTypes.length > 0) {
-            lines.push(`Unrecognized: ${report.unknownEntityTypes.join(", ")}`);
+            const count = document.createElement("div");
+            count.textContent = `${report.balancerVariantChanges.length} balancers updated`;
+            Object.assign(count.style, {
+                marginBottom: "12px",
+                color: "#eef2f6",
+                fontWeight: "600",
+            });
+            card.appendChild(count);
         }
 
-        const body = document.createElement("p");
-        body.textContent = lines.join("\n");
-        Object.assign(body.style, {
-            margin: "0 0 16px 0",
-            fontSize: "14px",
-            lineHeight: "1.6",
-            whiteSpace: "pre-line",
+        const backupNote = document.createElement("div");
+        backupNote.textContent = `Backup saved: ${backup.name}`;
+        Object.assign(backupNote.style, {
+            padding: "10px 12px",
+            borderLeft: "3px solid #70d6ce",
+            borderRadius: "3px",
+            background: "#303741",
+            color: "#d7e0e8",
             overflowWrap: "anywhere",
-            color: "#e2e8f0",
         });
-        card.appendChild(body);
+        card.appendChild(backupNote);
+
+        const notices = [];
+        if (report.correctedUpgradeKeys.length > 0) {
+            notices.push(`${report.correctedUpgradeKeys.length} upgrade values were repaired.`);
+        }
+        if (report.unknownEntityTypes.length > 0) {
+            notices.push(
+                `Unrecognized entities were left unchanged: ${report.unknownEntityTypes.join(", ")}.`
+            );
+        }
+        if (notices.length > 0) {
+            const notice = document.createElement("p");
+            notice.textContent = notices.join(" ");
+            Object.assign(notice.style, {
+                margin: "12px 0 0",
+                color: "#f0c674",
+                lineHeight: "1.45",
+            });
+            card.appendChild(notice);
+        }
 
         const closeModal = () => {
             overlay.remove();
@@ -785,17 +842,13 @@ class Mod extends shapez.Mod {
         });
 
         const okBtn = document.createElement("button");
-        okBtn.textContent = "OK";
+        okBtn.type = "button";
+        okBtn.className =
+            "shapez2industries-modal-button shapez2industries-modal-button-primary";
+        okBtn.textContent = "Continue";
         Object.assign(okBtn.style, {
             width: "100%",
-            padding: "9px 12px",
-            backgroundColor: "#276749",
-            color: "#ffffff",
-            border: "1px solid #38a169",
-            borderRadius: "4px",
-            cursor: "pointer",
-            fontSize: "14px",
-            fontWeight: "600",
+            marginTop: "16px",
         });
         okBtn.addEventListener("click", closeModal);
         card.appendChild(okBtn);
@@ -809,36 +862,19 @@ class Mod extends shapez.Mod {
 
         const overlay = document.createElement("div");
         overlay.id = "shapez2industries-modal";
-        Object.assign(overlay.style, {
-            position: "fixed",
-            inset: "0",
-            backgroundColor: "rgba(0, 0, 0, 0.72)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: "99999",
-            fontFamily: "'Barlow', sans-serif",
-        });
+        overlay.className = "shapez2industries-modal-overlay";
 
         const card = document.createElement("div");
+        card.className = "shapez2industries-modal-card";
         Object.assign(card.style, {
-            backgroundColor: "#22262e",
-            color: "#ffffff",
-            border: "2px solid #c53030",
-            borderRadius: "8px",
-            padding: "20px",
             width: "360px",
-            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.65)",
+            maxWidth: "calc(100vw - 32px)",
         });
 
         const title = document.createElement("h2");
+        title.className = "shapez2industries-modal-title";
         title.textContent = headingText;
-        Object.assign(title.style, {
-            margin: "0 0 10px 0",
-            fontSize: "18px",
-            fontWeight: "600",
-            color: "#feb2b2",
-        });
+        title.style.color = "#f08c83";
         card.appendChild(title);
 
         const body = document.createElement("p");
@@ -869,17 +905,13 @@ class Mod extends shapez.Mod {
         });
 
         const okBtn = document.createElement("button");
-        okBtn.textContent = "OK";
+        okBtn.type = "button";
+        okBtn.className =
+            "shapez2industries-modal-button shapez2industries-modal-button-secondary";
+        okBtn.textContent = "Close";
         Object.assign(okBtn.style, {
             width: "100%",
-            padding: "9px 12px",
-            backgroundColor: "#9b2c2c",
-            color: "#ffffff",
-            border: "1px solid #c53030",
-            borderRadius: "4px",
-            cursor: "pointer",
-            fontSize: "14px",
-            fontWeight: "600",
+            marginTop: "4px",
         });
         okBtn.addEventListener("click", closeModal);
         card.appendChild(okBtn);
@@ -898,37 +930,21 @@ class Mod extends shapez.Mod {
 
         const overlay = document.createElement("div");
         overlay.id = "shapez2industries-modal";
-        Object.assign(overlay.style, {
-            position: "fixed",
-            inset: "0",
-            backgroundColor: "rgba(0, 0, 0, 0.7)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            zIndex: "99999",
-            fontFamily: "'Barlow', sans-serif",
-        });
+        overlay.className = "shapez2industries-modal-overlay";
 
         const card = document.createElement("div");
+        card.className = "shapez2industries-modal-card";
         Object.assign(card.style, {
-            backgroundColor: "#22262e",
-            color: "#ffffff",
-            border: "2px solid #414856",
-            borderRadius: "8px",
-            padding: "20px",
             width: "360px",
+            maxWidth: "calc(100vw - 32px)",
             maxHeight: "70vh",
             overflowY: "auto",
-            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.6)",
         });
 
         const title = document.createElement("h2");
+        title.className = "shapez2industries-modal-title";
         title.textContent = isRestoring ? "Restore a Pre-Conversion Backup" : "Choose a Save to Convert";
-        Object.assign(title.style, {
-            margin: "0 0 14px 0",
-            fontSize: "18px",
-            fontWeight: "600",
-        });
+        title.style.marginBottom = "14px";
         card.appendChild(title);
 
         const closeModal = () => {
@@ -959,26 +975,15 @@ class Mod extends shapez.Mod {
         } else {
             for (const save of savegames) {
                 const btn = document.createElement("button");
+                btn.type = "button";
+                btn.className =
+                    "shapez2industries-modal-button shapez2industries-modal-button-secondary";
                 btn.textContent = save.name || `Save ${save.internalId}`;
                 Object.assign(btn.style, {
                     display: "block",
                     width: "100%",
                     textAlign: "left",
-                    padding: "10px 12px",
                     marginBottom: "8px",
-                    backgroundColor: "#2f3542",
-                    color: "#ffffff",
-                    border: "1px solid #4b5568",
-                    borderRadius: "4px",
-                    cursor: "pointer",
-                    fontSize: "14px",
-                });
-
-                btn.addEventListener("mouseenter", () => {
-                    btn.style.backgroundColor = "#3d4657";
-                });
-                btn.addEventListener("mouseleave", () => {
-                    btn.style.backgroundColor = "#2f3542";
                 });
 
                 btn.addEventListener("click", async () => {
@@ -1048,16 +1053,13 @@ class Mod extends shapez.Mod {
         }
 
         const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className =
+            "shapez2industries-modal-button shapez2industries-modal-button-quiet";
         cancelBtn.textContent = "Cancel";
         Object.assign(cancelBtn.style, {
             width: "100%",
-            padding: "8px 12px",
             marginTop: "8px",
-            backgroundColor: "transparent",
-            color: "#b0b8c5",
-            border: "1px solid #4b5568",
-            borderRadius: "4px",
-            cursor: "pointer",
         });
         cancelBtn.addEventListener("click", closeModal);
         card.appendChild(cancelBtn);
