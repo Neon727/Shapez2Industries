@@ -23,6 +23,12 @@ const CONVERSION_OPTIONS = {
 
 const MAX_SAVEGAMES = 30;
 const BACKUP_SUFFIX = " (pre-conversion backup)";
+const INDUSTRIES_BALANCER_VARIANTS = {
+    merger: { variant: "smart-merger", rotationVariant: 2 },
+    "merger-inverse": { variant: "smart-merger", rotationVariant: 1 },
+    splitter: { variant: "smart-splitter", rotationVariant: 2 },
+    "splitter-inverse": { variant: "smart-splitter", rotationVariant: 1 },
+};
 
 const KNOWN_INDUSTRIES_BUILDINGS = [
     "miner-deep",
@@ -44,6 +50,7 @@ class Mod extends shapez.Mod {
         this.pendingConvertSaveId = null;
         this.pendingConvertSave = null;
         this.pendingConvertBackup = null;
+        this.pendingBalancerVariantChanges = [];
         this._activeEscapeHandler = null;
 
         this.signals.gameDeserialized.add(this.onGameDeserialized, this);
@@ -393,6 +400,8 @@ class Mod extends shapez.Mod {
             }
 
             const report = this.convertSaveData(root, data);
+            report.balancerVariantChanges = this.pendingBalancerVariantChanges;
+            this.pendingBalancerVariantChanges = [];
 
             if (
                 typeof currentSave.updateData !== "function" ||
@@ -449,7 +458,10 @@ class Mod extends shapez.Mod {
 
         await savegame.readAsync();
         const backup = await this.createBackupSavegame(savegame);
-        return { savegame, backup };
+        const balancerVariantChanges = this.convertLegacyBalancerVariants(
+            savegame.currentData && savegame.currentData.dump
+        );
+        return { savegame, backup, balancerVariantChanges };
     }
 
     async prepareBackupRestore(saveId) {
@@ -470,8 +482,24 @@ class Mod extends shapez.Mod {
         }
         await backup.readAsync();
         const originalName = metadata.name.slice(0, -BACKUP_SUFFIX.length) || "Restored save";
-        const restored = await this.createSavegameCopy(backup, `${originalName} (restored)`);
-        return { savegame: restored.savegame, name: restored.name, sourceName: metadata.name };
+        const restoredData = JSON.parse(JSON.stringify(backup.currentData));
+        const balancerVariantChanges = this.detectIndustriesModInfo().enabled
+            ? this.convertLegacyBalancerVariants(restoredData.dump)
+            : [];
+        const restored = await this.createSavegameCopy(
+            {
+                currentData: restoredData,
+                metaDataRef: backup.metaDataRef,
+                internalId: backup.internalId,
+            },
+            `${originalName} (restored)`
+        );
+        return {
+            savegame: restored.savegame,
+            name: restored.name,
+            sourceName: metadata.name,
+            balancerVariantChanges,
+        };
     }
 
     ensureSaveCopyAvailable() {
@@ -548,6 +576,29 @@ class Mod extends shapez.Mod {
         return { savegame: copy, name: copyName, internalId: copy.internalId };
     }
 
+    convertLegacyBalancerVariants(data) {
+        const changes = [];
+        if (!data || !Array.isArray(data.entities)) return changes;
+
+        for (const entity of data.entities) {
+            if (!entity || entity.type !== "balancer") continue;
+            const replacement = INDUSTRIES_BALANCER_VARIANTS[entity.variant];
+            if (!replacement) continue;
+
+            changes.push({
+                from: entity.variant,
+                to: replacement.variant,
+            });
+            entity.variant = replacement.variant;
+            entity.rotationVariant = replacement.rotationVariant;
+        }
+
+        if (changes.length > 0) {
+            console.log("[shapez2industries] Converted vanilla balancer variants:", changes);
+        }
+        return changes;
+    }
+
     convertSaveData(root, data, parsedFromSource = null) {
         const detected = this.detectIndustriesModInfo();
         const targetId = (parsedFromSource && parsedFromSource.id) || detected.id;
@@ -557,6 +608,7 @@ class Mod extends shapez.Mod {
             targetVersion,
             unknownEntityTypes: [],
             correctedUpgradeKeys: [],
+            balancerVariantChanges: [],
         };
 
         if (data && Array.isArray(data.mods)) {
@@ -662,9 +714,17 @@ class Mod extends shapez.Mod {
             `Save: ${(currentSave.metaDataRef && currentSave.metaDataRef.name) || currentSave.internalId}`,
             `Safety backup: ${backup.name}`,
             `Industries mod: ${report.targetId} (${report.targetVersion})`,
+            `Vanilla balancers converted: ${report.balancerVariantChanges.length}`,
             `Upgrade values repaired: ${report.correctedUpgradeKeys.length}`,
             `Unrecognized entity types: ${report.unknownEntityTypes.length}`,
         ];
+        if (report.balancerVariantChanges.length > 0) {
+            lines.push(
+                `Balancer mappings: ${report.balancerVariantChanges
+                    .map((change) => `${change.from} -> ${change.to}`)
+                    .join(", ")}`
+            );
+        }
         if (report.unknownEntityTypes.length > 0) {
             lines.push(`Unrecognized: ${report.unknownEntityTypes.join(", ")}`);
         }
@@ -940,6 +1000,7 @@ class Mod extends shapez.Mod {
                     this.pendingConvertSaveId = save.internalId;
                     this.pendingConvertSave = prepared.savegame;
                     this.pendingConvertBackup = prepared.backup;
+                    this.pendingBalancerVariantChanges = prepared.balancerVariantChanges;
                     closeModal();
                     try {
                         this.app.stateMgr.moveToState("InGameState", { savegame: prepared.savegame });

@@ -60,6 +60,7 @@ Shapez2Industries:
 
 - Uses the active shapez Industries mod ID and version when updating save metadata
 - Adds shapez Industries to the save's mod list if it is not already present
+- Converts vanilla balancer merger/splitter variants to the Industries smart-balancer variants before the save is loaded
 - Detects known Industries entities from loaded shapez classes and mod source
 - Checks entity types and logs any types it cannot recognize
 - Checks that the selected save and the required shapez copy/load APIs are available before starting

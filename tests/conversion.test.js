@@ -137,6 +137,55 @@ test("conversion repairs invalid upgrades and reports unknown entities without r
     assert.equal(root.hubGoals.upgradeLevels.valid, 2);
 });
 
+test("conversion maps vanilla balancer variants before Industries deserializes the save", async () => {
+    const mod = createMod();
+    const metadata = { internalId: "source-id", name: "Vanilla Factory" };
+    const legacyEntities = [
+        { type: "balancer", variant: "merger", rotationVariant: 0 },
+        { type: "balancer", variant: "merger-inverse", rotationVariant: 0 },
+        { type: "balancer", variant: "splitter", rotationVariant: 0 },
+        { type: "balancer", variant: "splitter-inverse", rotationVariant: 0 },
+    ];
+    const sourceSave = {
+        internalId: metadata.internalId,
+        metaDataRef: metadata,
+        currentData: { version: 1010, dump: { entities: legacyEntities } },
+        async readAsync() {},
+    };
+    const backup = {
+        internalId: "backup-id",
+        metaDataRef: {},
+        async writeSavegameAndMetadata() {},
+    };
+    mod.app = {
+        savegameMgr: {
+            getSavegamesMetaData: () => [metadata],
+            getSavegameById: () => sourceSave,
+            createNewSavegame: () => backup,
+        },
+    };
+
+    const prepared = await mod.prepareSaveForConversion(metadata.internalId);
+
+    assert.deepEqual(
+        Array.from(prepared.balancerVariantChanges, (change) => change.to),
+        ["smart-merger", "smart-merger", "smart-splitter", "smart-splitter"]
+    );
+    assert.deepEqual(
+        sourceSave.currentData.dump.entities.map((entity) => [entity.variant, entity.rotationVariant]),
+        [
+            ["smart-merger", 2],
+            ["smart-merger", 1],
+            ["smart-splitter", 2],
+            ["smart-splitter", 1],
+        ]
+    );
+    assert.deepEqual(
+        Array.from(backup.currentData.dump.entities, (entity) => entity.variant),
+        ["merger", "merger-inverse", "splitter", "splitter-inverse"]
+    );
+});
+
 test("backup is a separate persisted copy of the original save data", async () => {
     const mod = createMod();
     const originalData = cloneFixture();
