@@ -8,7 +8,7 @@
 
 const METADATA = {
     website: "https://neondoesstuff.com",
-    author: "You",
+    author: "Neon",
     name: "Shapez2Industries",
     version: "0.1.0",
     id: "shapez2industries",
