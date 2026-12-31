@@ -1,0 +1,68 @@
+name: Bug report
+description: Report a problem with Shapez2Industries or save conversion.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. Please don't attach or paste your save file; saves may contain personal game data. Back up your save before trying conversion again.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the problem and what you were doing when it occurred.
+      placeholder: When I press Ctrl+M...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List the steps that reliably reproduce the problem.
+      placeholder: |
+        1. Start shapez with...
+        2. Press Ctrl+M...
+        3. Select...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+    validations:
+      required: true
+  - type: input
+    id: shapez-version
+    attributes:
+      label: shapez version
+      placeholder: "For example: 1.5.0"
+    validations:
+      required: true
+  - type: input
+    id: industries-version
+    attributes:
+      label: shapez Industries version
+      description: Include the version you have installed, if known.
+    validations:
+      required: false
+  - type: input
+    id: operating-system
+    attributes:
+      label: Operating system
+      placeholder: "For example: Windows 11, macOS, Linux"
+    validations:
+      required: false
+  - type: textarea
+    id: console
+    attributes:
+      label: Browser console output
+      description: Include relevant messages beginning with [shapez2industries], if available. Remove any personal information.
+      render: text
+    validations:
+      required: false
