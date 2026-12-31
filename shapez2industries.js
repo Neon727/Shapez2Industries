@@ -10,7 +10,7 @@ const METADATA = {
     website: "https://neondoesstuff.com",
     author: "Neon",
     name: "Shapez2Industries",
-    version: "0.1.0",
+    version: "0.1.1",
     id: "shapez2industries",
     description: "Press Ctrl+M to back up and convert a vanilla save for shapez Industries.",
     minimumGameVersion: ">=1.5.0",
