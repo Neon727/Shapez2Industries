@@ -66,7 +66,7 @@ Shapez2Industries:
 - Checks that the selected save and the required shapez copy/load APIs are available before starting
 - Repairs hub upgrade values that are not numbers, are not finite, or are below `1`
 - Saves the converted result through shapez's save manager
-- Shows an in-game summary with the backup name, detected Industries version, repaired upgrade count, and any unrecognized entity types
+- Shows a short in-game success dialog with the balancer conversion count and backup name, plus repair or unrecognized-entity notices only when needed
 
 The mod includes a built-in list of common shapez Industries building IDs, such as miners, smart balancers, underground belts, stackers, cutters, storage, painters, combiners, crossings, hyperlinks, and compressors. It also scans loaded shapez classes and recognizable mod source where possible, allowing additional registered building IDs to be added to the known-type list.
 

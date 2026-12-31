@@ -37,11 +37,16 @@ function createMod() {
                 style: {},
                 attributes: {},
                 listeners: {},
+                children: [],
                 setAttribute(name, value) {
                     this.attributes[name] = value;
                 },
                 addEventListener(name, listener) {
                     this.listeners[name] = listener;
+                },
+                appendChild(child) {
+                    this.children.push(child);
+                    return child;
                 },
                 remove() {
                     elements.delete(this.id);
@@ -221,6 +226,56 @@ test("conversion maps vanilla balancer variants before Industries deserializes t
         ),
         sourceVariants.map(([code]) => code)
     );
+});
+
+test("conversion completion dialog is concise and shows the safety backup", () => {
+    const mod = createMod();
+    mod.openConversionSummary(
+        { internalId: "save-id", metaDataRef: { name: "Factory" } },
+        { name: "Factory (pre-conversion backup)" },
+        {
+            balancerVariantChanges: Array.from({ length: 605 }, () => ({
+                from: "merger",
+                to: "smart-merger",
+            })),
+            correctedUpgradeKeys: [],
+            unknownEntityTypes: [],
+        }
+    );
+
+    const dialog = mod.testElements.get("shapez2industries-modal");
+    const dialogText = dialog.children[0].children
+        .map((child) => child.textContent)
+        .join(" ");
+
+    assert.equal(dialog.attributes.role, "dialog");
+    assert.match(dialogText, /Conversion complete!/);
+    assert.match(dialogText, /605 balancers updated/);
+    assert.match(dialogText, /Factory \(pre-conversion backup\)/);
+    assert.doesNotMatch(dialogText, /merger -> smart-merger/);
+    assert.equal(dialog.children[0].children.length, 5);
+});
+
+test("conversion completion dialog retains notices for repairs and unrecognized entities", () => {
+    const mod = createMod();
+    mod.openConversionSummary(
+        { internalId: "save-id", metaDataRef: { name: "Factory" } },
+        { name: "Factory (pre-conversion backup)" },
+        {
+            balancerVariantChanges: [],
+            correctedUpgradeKeys: ["miners"],
+            unknownEntityTypes: ["custom-building"],
+        }
+    );
+
+    const dialog = mod.testElements.get("shapez2industries-modal");
+    const dialogText = dialog.children[0].children
+        .map((child) => child.textContent)
+        .join(" ");
+
+    assert.match(dialogText, /1 upgrade values were repaired/);
+    assert.match(dialogText, /custom-building/);
+    assert.match(dialogText, /left unchanged/);
 });
 
 test("backup is a separate persisted copy of the original save data", async () => {
