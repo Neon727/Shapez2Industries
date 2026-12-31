@@ -37,7 +37,7 @@ After creating the backup, Shapez2Industries:
 - Asks shapez to serialize and persist the converted game
 - Checks the selected save and required save-copy APIs before loading
 
-On success, an in-game summary shows the backup name, detected Industries version, balancer variants migrated, repaired upgrade count, and any unrecognized entity types. Keep the backup until you have confirmed the converted save loads and behaves as expected.
+On success, a compact in-game dialog confirms the conversion, shows the balancer count and backup name, and displays repair or unrecognized-entity notices only when needed. Keep the backup until you have confirmed the converted save loads and behaves as expected.
 
 ## Known limitations
 
