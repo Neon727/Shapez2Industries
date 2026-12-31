@@ -28,6 +28,7 @@ The main menu's **S2I** circle opens the conversion and restore actions. The con
 
 After creating the backup, Shapez2Industries:
 
+- Rewrites vanilla balancer variants (`merger`, `merger-inverse`, `splitter`, and `splitter-inverse`) to the corresponding shapez Industries smart-balancer variants before deserialization; the original save remains untouched in the backup
 - Adds or updates the active shapez Industries entry in the serialized mod list when available
 - Does not mark Shapez2Industries itself as a required save dependency; the converter can be removed after conversion
 - Repairs hub upgrade values that are not numbers, are not finite, or are below `1`
@@ -36,7 +37,7 @@ After creating the backup, Shapez2Industries:
 - Asks shapez to serialize and persist the converted game
 - Checks the selected save and required save-copy APIs before loading
 
-On success, an in-game summary shows the backup name, detected Industries version, repaired upgrade count, and any unrecognized entity types. Keep the backup until you have confirmed the converted save loads and behaves as expected.
+On success, an in-game summary shows the backup name, detected Industries version, balancer variants migrated, repaired upgrade count, and any unrecognized entity types. Keep the backup until you have confirmed the converted save loads and behaves as expected.
 
 ## Known limitations
 
