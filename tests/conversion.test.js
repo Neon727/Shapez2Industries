@@ -6,7 +6,7 @@ const vm = require("node:vm");
 
 const sourcePath = path.join(__dirname, "..", "shapez2industries.js");
 const fixturePath = path.join(__dirname, "fixtures", "vanilla-save.json");
-const source = `${fs.readFileSync(sourcePath, "utf8")}\nglobalThis.ModUnderTest = Mod;`;
+const source = `${fs.readFileSync(sourcePath, "utf8")}\nglobalThis.ModUnderTest = Mod;\nglobalThis.MetadataUnderTest = METADATA;`;
 const fixture = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
 
 function createMod() {
@@ -76,6 +76,18 @@ test("main-menu state adds the S2I button and other states remove it", () => {
 
     mod.onStateEntered({ key: "InGameState" });
     assert.equal(mod.testElements.has("shapez2industries-menu-button"), false);
+});
+
+test("the converter is not recorded as a savegame dependency", () => {
+    const context = {
+        shapez: { Mod: class {} },
+        console: { log() {}, warn() {}, error() {} },
+        window: { addEventListener() {}, removeEventListener() {} },
+        document: { getElementById() { return null; } },
+    };
+    vm.runInNewContext(source, context, { filename: sourcePath });
+
+    assert.equal(context.MetadataUnderTest.doesNotAffectSavegame, true);
 });
 
 test("conversion repairs invalid upgrades and reports unknown entities without removing them", () => {

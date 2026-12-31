@@ -14,7 +14,7 @@ const METADATA = {
     id: "shapez2industries",
     description: "Press Ctrl+M to back up and convert a vanilla save for shapez Industries.",
     minimumGameVersion: ">=1.5.0",
-    doesNotAffectSavegame: false,
+    doesNotAffectSavegame: true,
 };
 
 const CONVERSION_OPTIONS = {

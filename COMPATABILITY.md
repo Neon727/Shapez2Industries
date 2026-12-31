@@ -29,6 +29,7 @@ The main menu's **S2I** circle opens the conversion and restore actions. The con
 After creating the backup, Shapez2Industries:
 
 - Adds or updates the active shapez Industries entry in the serialized mod list when available
+- Does not mark Shapez2Industries itself as a required save dependency; the converter can be removed after conversion
 - Repairs hub upgrade values that are not numbers, are not finite, or are below `1`
 - Reports entity types it does not recognize
 - Keeps unrecognized entities by default; strict filtering is disabled
