@@ -206,7 +206,7 @@ class Mod extends shapez.Mod {
         const card = document.createElement("div");
         card.className = "shapez2industries-modal-card";
         Object.assign(card.style, {
-            width: "380px",
+            width: "420px",
             maxWidth: "calc(100vw - 32px)",
         });
 
